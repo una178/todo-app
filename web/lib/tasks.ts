@@ -5,18 +5,21 @@ export type Task = {
   id: number;
   title: string;
   due_at: string | null;
-  importance: number;
-  is_done: boolean;
-  postpone_count: number;
-  created_at: string;
+  importance: number | null;
+  is_done: boolean | null;
+  postpone_count: number | null;
+  created_at: string | null;
 };
 
 type NewTask = Pick<Task, "title" | "due_at" | "importance">;
 
+const taskColumns =
+  "id, title, due_at, importance, is_done, postpone_count, created_at";
+
 export async function getTasks(): Promise<Task[]> {
   const { data, error } = await supabase
     .from("tasks")
-    .select("id, title, due_at, importance, is_done, postpone_count, created_at")
+    .select(taskColumns)
     .order("created_at", { ascending: false });
 
   if (error) throw error;
@@ -27,7 +30,7 @@ export async function createTask(task: NewTask): Promise<Task> {
   const { data, error } = await supabase
     .from("tasks")
     .insert(task)
-    .select("id, title, due_at, importance, is_done, postpone_count, created_at")
+    .select(taskColumns)
     .single();
 
   if (error) throw error;

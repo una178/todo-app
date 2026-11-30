@@ -38,7 +38,7 @@ export default function Character({
 
   return (
     <div className="flex items-center gap-4 sm:gap-6">
-      {/* 이 이모지 영역은 나중에 캐릭터 이미지 컴포넌트로 바꿀 수 있어요. */}
+      {/* 이 이모지 영역은 나중에 캐릭터 이미지로 교체할 수 있어요. */}
       <div
         role="img"
         aria-label={appearance.label}

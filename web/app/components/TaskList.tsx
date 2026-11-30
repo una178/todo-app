@@ -66,7 +66,7 @@ export default function TaskList({
                 ? `${task.title} 완료 취소`
                 : `${task.title} 완료 처리`
             }
-            aria-pressed={task.is_done}
+            aria-pressed={Boolean(task.is_done)}
             onClick={() => onToggle(task)}
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 transition ${
               task.is_done
@@ -103,7 +103,7 @@ export default function TaskList({
                   : "bg-amber-50 text-amber-600"
             }`}
           >
-            중요도 {importanceLabels[task.importance] ?? "보통"}
+            중요도 {importanceLabels[task.importance ?? 2] ?? "보통"}
           </span>
         </li>
       ))}

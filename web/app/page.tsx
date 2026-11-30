@@ -53,7 +53,7 @@ export default function Home() {
         setErrorMessage(
           getTaskErrorMessage(
             error,
-            "Supabase에서 할 일을 불러오지 못했어요. URL과 네트워크/DNS 설정을 확인해 주세요.",
+            "Supabase에서 할 일을 불러오지 못했어요. URL과 네트워크/DNS를 확인해 주세요.",
           ),
         );
       })
@@ -89,17 +89,21 @@ export default function Home() {
   }
 
   async function handleToggleTask(task: Task) {
+    const isDone = !task.is_done;
     try {
       setErrorMessage(null);
-      await updateTaskCompletion(task.id, !task.is_done);
+      await updateTaskCompletion(task.id, isDone);
       setTasks((currentTasks) =>
         currentTasks.map((item) =>
-          item.id === task.id ? { ...item, is_done: !item.is_done } : item,
+          item.id === task.id ? { ...item, is_done: isDone } : item,
         ),
       );
     } catch (error) {
       setErrorMessage(
-        getTaskErrorMessage(error, "완료 상태를 바꾸지 못했어요. 다시 시도해 주세요."),
+        getTaskErrorMessage(
+          error,
+          "완료 상태를 바꾸지 못했어요. 다시 시도해 주세요.",
+        ),
       );
     }
   }
