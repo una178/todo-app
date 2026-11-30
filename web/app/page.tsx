@@ -1,96 +1,193 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import Character, { type CharacterStatus } from "@/app/components/Character";
+import TaskForm from "@/app/components/TaskForm";
+import TaskList from "@/app/components/TaskList";
+import {
+  createTask,
+  getTasks,
+  updateTaskCompletion,
+  type Task,
+} from "@/lib/tasks";
 
-type Task = {
-  id: number;
-  title: string;
-  due_at: string | null;
-  importance: number;
-  is_done: boolean;
-};
+function getTaskErrorMessage(error: unknown, fallback: string) {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "object" &&
+          error !== null &&
+          "message" in error &&
+          typeof error.message === "string"
+        ? error.message
+        : "";
+
+  if (message.toLowerCase().includes("fetch")) {
+    return "Supabase에 연결하지 못했어요. web/.env.local의 NEXT_PUBLIC_SUPABASE_URL과 네트워크/DNS를 확인해 주세요.";
+  }
+  return message || fallback;
+}
 
 export default function Home() {
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  async function loadTasks() {
-    const { data, error } = await supabase
-      .from("tasks")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) setError(error.message);
-    else {
-      setError(null);
-      setTasks(data ?? []);
-    }
-  }
+  const [characterStatus, setCharacterStatus] =
+    useState<CharacterStatus>("default");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [hasLoadError, setHasLoadError] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    loadTasks();
+    let isMounted = true;
+
+    getTasks()
+      .then((loadedTasks) => {
+        if (isMounted) {
+          setTasks(loadedTasks);
+          setHasLoadError(false);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!isMounted) return;
+        setHasLoadError(true);
+        setErrorMessage(
+          getTaskErrorMessage(
+            error,
+            "Supabase에서 할 일을 불러오지 못했어요. URL과 네트워크/DNS를 확인해 주세요.",
+          ),
+        );
+      })
+      .finally(() => {
+        if (isMounted) setIsLoading(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  async function addTask() {
-    const trimmed = title.trim();
-    if (!trimmed) return;
-    const { error } = await supabase.from("tasks").insert({ title: trimmed });
-    if (error) setError(error.message);
-    else {
-      setTitle("");
-      loadTasks();
+  async function handleAddTask(
+    title: string,
+    dueAt: string | null,
+    importance: number,
+  ): Promise<boolean> {
+    try {
+      setIsSaving(true);
+      setErrorMessage(null);
+      const newTask = await createTask({ title, due_at: dueAt, importance });
+      setTasks((currentTasks) => [newTask, ...currentTasks]);
+      setCharacterStatus("happy");
+      return true;
+    } catch (error) {
+      setErrorMessage(
+        getTaskErrorMessage(error, "할 일을 추가하지 못했어요. 다시 시도해 주세요."),
+      );
+      return false;
+    } finally {
+      setIsSaving(false);
     }
   }
 
-  async function toggleDone(task: Task) {
-    const { error } = await supabase
-      .from("tasks")
-      .update({ is_done: !task.is_done })
-      .eq("id", task.id);
-    if (error) setError(error.message);
-    else loadTasks();
+  async function handleToggleTask(task: Task) {
+    const isDone = !task.is_done;
+    try {
+      setErrorMessage(null);
+      await updateTaskCompletion(task.id, isDone);
+      setTasks((currentTasks) =>
+        currentTasks.map((item) =>
+          item.id === task.id ? { ...item, is_done: isDone } : item,
+        ),
+      );
+    } catch (error) {
+      setErrorMessage(
+        getTaskErrorMessage(
+          error,
+          "완료 상태를 바꾸지 못했어요. 다시 시도해 주세요.",
+        ),
+      );
+    }
   }
 
+  const completedCount = tasks.filter((task) => task.is_done).length;
+
   return (
-    <main className="mx-auto max-w-xl p-8">
-      <h1 className="mb-6 text-2xl font-bold">내 할 일</h1>
+    <main className="mx-auto min-h-screen w-full max-w-2xl px-5 pb-10 pt-8 sm:px-8 sm:pt-12">
+      <header className="mb-7 flex items-center justify-between">
+        <div>
+          <p className="text-sm font-bold tracking-wide text-violet-500">
+            LITTLE STEPS, BIG DAYS
+          </p>
+          <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-800">
+            오늘의 할 일
+          </h1>
+        </div>
+        <div className="rounded-full bg-white px-4 py-2 text-sm font-semibold text-slate-600 shadow-sm ring-1 ring-slate-100">
+          <span className="mr-1.5" aria-hidden="true">
+            ✨
+          </span>
+          {completedCount}개 완료
+        </div>
+      </header>
 
-      <div className="mb-6 flex gap-2">
-        <input
-          className="flex-1 rounded border p-2"
-          placeholder="할 일을 입력하세요"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && addTask()}
-        />
-        <button
-          className="rounded bg-black px-4 py-2 text-white"
-          onClick={addTask}
-        >
-          추가
-        </button>
-      </div>
+      <section
+        aria-label="함께하는 캐릭터"
+        className="mb-8 rounded-[2rem] bg-gradient-to-br from-violet-100 via-fuchsia-50 to-amber-50 p-5 shadow-sm sm:p-7"
+      >
+        <Character status={characterStatus} affection={0} level={1} />
+      </section>
 
-      {error && <p className="mb-4 text-red-500">에러: {error}</p>}
+      <section aria-labelledby="task-list-heading">
+        <div className="mb-4 flex items-end justify-between">
+          <div>
+            <p className="text-sm font-medium text-slate-400">하나씩 해내 봐요</p>
+            <h2
+              id="task-list-heading"
+              className="mt-0.5 text-xl font-extrabold text-slate-800"
+            >
+              할 일 목록
+            </h2>
+          </div>
+          <span className="text-sm font-semibold text-slate-400">
+            {tasks.length}개
+          </span>
+        </div>
 
-      <ul className="space-y-2">
-        {tasks.map((task) => (
-          <li
-            key={task.id}
-            className="flex items-center gap-3 rounded border p-3"
+        {errorMessage && (
+          <p
+            role="alert"
+            className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
           >
-            <input
-              type="checkbox"
-              checked={task.is_done}
-              onChange={() => toggleDone(task)}
-            />
-            <span className={task.is_done ? "text-gray-400 line-through" : ""}>
-              {task.title}
-            </span>
-          </li>
-        ))}
-      </ul>
+            {errorMessage}
+          </p>
+        )}
+
+        <TaskList
+          tasks={tasks}
+          isLoading={isLoading}
+          hasLoadError={hasLoadError}
+          onToggle={handleToggleTask}
+        />
+      </section>
+
+      <section
+        aria-labelledby="task-form-heading"
+        className="mt-8 rounded-[1.75rem] bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:p-6"
+      >
+        <div className="mb-5">
+          <p className="text-sm font-medium text-violet-500">새로운 한 걸음</p>
+          <h2
+            id="task-form-heading"
+            className="mt-0.5 text-lg font-extrabold text-slate-800"
+          >
+            할 일 추가하기
+          </h2>
+        </div>
+        <TaskForm onAdd={handleAddTask} isSaving={isSaving} />
+      </section>
+
+      <p className="mt-7 text-center text-xs font-medium text-slate-400">
+        작은 일도 해내면 충분히 멋져요 🌱
+      </p>
     </main>
   );
 }
