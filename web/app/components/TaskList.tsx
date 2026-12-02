@@ -5,6 +5,8 @@ type TaskListProps = {
   isLoading: boolean;
   hasLoadError: boolean;
   onToggle: (task: Task) => void;
+  onEdit: (task: Task) => void;
+  onDelete: (task: Task) => void;
 };
 
 const importanceLabels: Record<number, string> = {
@@ -33,6 +35,8 @@ export default function TaskList({
   isLoading,
   hasLoadError,
   onToggle,
+  onEdit,
+  onDelete,
 }: TaskListProps) {
   if (isLoading) {
     return (
@@ -94,17 +98,35 @@ export default function TaskList({
             </p>
           </div>
 
-          <span
-            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
-              task.importance === 3
-                ? "bg-rose-50 text-rose-600"
-                : task.importance === 1
-                  ? "bg-slate-100 text-slate-500"
-                  : "bg-amber-50 text-amber-600"
-            }`}
-          >
-            중요도 {importanceLabels[task.importance ?? 2] ?? "보통"}
-          </span>
+          <div className="flex shrink-0 flex-col items-end gap-2">
+            <span
+              className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+                task.importance === 3
+                  ? "bg-rose-50 text-rose-600"
+                  : task.importance === 1
+                    ? "bg-slate-100 text-slate-500"
+                    : "bg-amber-50 text-amber-600"
+              }`}
+            >
+              중요도 {importanceLabels[task.importance ?? 2] ?? "보통"}
+            </span>
+            <div className="flex gap-2 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => onEdit(task)}
+                className="text-violet-600 hover:text-violet-800"
+              >
+                수정
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(task)}
+                className="text-rose-500 hover:text-rose-700"
+              >
+                삭제
+              </button>
+            </div>
+          </div>
         </li>
       ))}
     </ul>

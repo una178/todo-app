@@ -1,21 +1,50 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import type { Task } from "@/lib/tasks";
+
+export type TaskFormValues = {
+  title: string;
+  due_at: string | null;
+  importance: number;
+};
 
 type TaskFormProps = {
-  onAdd: (
-    title: string,
-    dueAt: string | null,
-    importance: number,
-  ) => Promise<boolean>;
+  taskToEdit: Task | null;
+  onSave: (taskId: number | null, values: TaskFormValues) => Promise<boolean>;
+  onCancel: () => void;
   isSaving: boolean;
 };
 
-export default function TaskForm({ onAdd, isSaving }: TaskFormProps) {
-  const [title, setTitle] = useState("");
-  const [dueDate, setDueDate] = useState("");
-  const [dueTime, setDueTime] = useState("");
-  const [importance, setImportance] = useState("2");
+function getLocalDateAndTime(dueAt: string | null) {
+  if (!dueAt) return { date: "", time: "" };
+
+  const parsedDate = new Date(dueAt);
+  if (Number.isNaN(parsedDate.getTime())) return { date: "", time: "" };
+
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return {
+    date: `${parsedDate.getFullYear()}-${pad(parsedDate.getMonth() + 1)}-${pad(parsedDate.getDate())}`,
+    time: `${pad(parsedDate.getHours())}:${pad(parsedDate.getMinutes())}`,
+  };
+}
+
+export default function TaskForm({
+  taskToEdit,
+  onSave,
+  onCancel,
+  isSaving,
+}: TaskFormProps) {
+  const [title, setTitle] = useState(() => taskToEdit?.title ?? "");
+  const [dueDate, setDueDate] = useState(
+    () => getLocalDateAndTime(taskToEdit?.due_at ?? null).date,
+  );
+  const [dueTime, setDueTime] = useState(
+    () => getLocalDateAndTime(taskToEdit?.due_at ?? null).time,
+  );
+  const [importance, setImportance] = useState(
+    () => String(taskToEdit?.importance ?? 2),
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,8 +56,12 @@ export default function TaskForm({ onAdd, isSaving }: TaskFormProps) {
       dueDate && dueTime
         ? new Date(`${dueDate}T${dueTime}`).toISOString()
         : null;
-    const wasAdded = await onAdd(trimmedTitle, dueAtIso, Number(importance));
-    if (wasAdded) {
+    const wasSaved = await onSave(taskToEdit?.id ?? null, {
+      title: trimmedTitle,
+      due_at: dueAtIso,
+      importance: Number(importance),
+    });
+    if (wasSaved && !taskToEdit) {
       setTitle("");
       setDueDate("");
       setDueTime("");
@@ -40,7 +73,7 @@ export default function TaskForm({ onAdd, isSaving }: TaskFormProps) {
     <form onSubmit={handleSubmit} className="space-y-4">
       <label className="block">
         <span className="mb-1.5 block text-sm font-bold text-slate-600">
-          할 일 제목
+          {taskToEdit ? "할 일 제목 수정" : "할 일 제목"}
         </span>
         <input
           required
@@ -102,8 +135,22 @@ export default function TaskForm({ onAdd, isSaving }: TaskFormProps) {
         disabled={!title.trim() || isSaving}
         className="w-full rounded-xl bg-violet-500 px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:bg-violet-300"
       >
-        {isSaving ? "추가하고 있어요..." : "+ 할 일 추가"}
+        {isSaving
+          ? "저장하고 있어요..."
+          : taskToEdit
+            ? "수정 완료"
+            : "+ 할 일 추가"}
       </button>
+      {taskToEdit && (
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={isSaving}
+          className="w-full rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+        >
+          수정 취소
+        </button>
+      )}
     </form>
   );
 }

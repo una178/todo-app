@@ -1,8 +1,9 @@
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@/lib/supabase/client";
 
 // DB tasks 테이블에서 사용하는 컬럼만 화면에서 공유해요.
 export type Task = {
   id: number;
+  user_id: string;
   title: string;
   due_at: string | null;
   importance: number | null;
@@ -11,25 +12,34 @@ export type Task = {
   created_at: string | null;
 };
 
-type NewTask = Pick<Task, "title" | "due_at" | "importance">;
+export type TaskInput = Pick<Task, "title" | "due_at" | "importance">;
+export type TaskChanges = Partial<
+  Pick<Task, "title" | "due_at" | "importance" | "is_done">
+>;
 
 const taskColumns =
-  "id, title, due_at, importance, is_done, postpone_count, created_at";
+  "id, user_id, title, due_at, importance, is_done, postpone_count, created_at";
 
-export async function getTasks(): Promise<Task[]> {
+export async function getTasks(userId: string): Promise<Task[]> {
+  const supabase = createClient();
   const { data, error } = await supabase
     .from("tasks")
     .select(taskColumns)
+    .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
   if (error) throw error;
   return data ?? [];
 }
 
-export async function createTask(task: NewTask): Promise<Task> {
+export async function createTask(
+  task: TaskInput,
+  userId: string,
+): Promise<Task> {
+  const supabase = createClient();
   const { data, error } = await supabase
     .from("tasks")
-    .insert(task)
+    .insert({ ...task, user_id: userId })
     .select(taskColumns)
     .single();
 
@@ -37,14 +47,34 @@ export async function createTask(task: NewTask): Promise<Task> {
   return data;
 }
 
-export async function updateTaskCompletion(
+export async function updateTask(
   id: number,
-  isDone: boolean,
-): Promise<void> {
-  const { error } = await supabase
+  userId: string,
+  changes: TaskChanges,
+): Promise<Task> {
+  const supabase = createClient();
+  const { data, error } = await supabase
     .from("tasks")
-    .update({ is_done: isDone })
-    .eq("id", id);
+    .update(changes)
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select(taskColumns)
+    .single();
 
   if (error) throw error;
+  return data;
+}
+
+export async function deleteTask(id: number, userId: string): Promise<void> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  if (!data) throw new Error("삭제할 할 일을 찾지 못했어요.");
 }

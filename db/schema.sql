@@ -3,6 +3,7 @@
 
 create table tasks (
   id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
   title text not null,
   due_at timestamptz,
   importance int default 2,
@@ -18,14 +19,25 @@ create table characters (
   created_at timestamptz default now()
 );
 
--- [임시 권한] 개발 중에만 쓰는 설정. 로그인 기능을 붙이면 "내 것만" 규칙으로 교체할 것
-grant select, insert, update on public.tasks to anon;
+-- 할 일은 로그인한 사용자만 자신의 행에 접근할 수 있어요.
+alter table public.tasks enable row level security;
 
-create policy "임시 읽기 허용" on public.tasks
-for select to anon using (true);
+revoke all on public.tasks from anon, public;
+grant select, insert, update, delete on public.tasks to authenticated;
 
-create policy "임시 추가 허용" on public.tasks
-for insert to anon with check (true);
+create policy "tasks_select_own" on public.tasks
+for select to authenticated
+using ((select auth.uid()) = user_id);
 
-create policy "임시 수정 허용" on public.tasks
-for update to anon using (true) with check (true);
+create policy "tasks_insert_own" on public.tasks
+for insert to authenticated
+with check ((select auth.uid()) = user_id);
+
+create policy "tasks_update_own" on public.tasks
+for update to authenticated
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
+
+create policy "tasks_delete_own" on public.tasks
+for delete to authenticated
+using ((select auth.uid()) = user_id);
