@@ -1,21 +1,66 @@
 @import "tailwindcss";
 
-:root {
-  color-scheme: light;
-  --background: #f8f7ff;
-  --foreground: #1e293b;
+/* 피그마 디자인 색상. 색을 바꿀 때는 여기만 고치면 전체 화면에 적용돼요. */
+@theme {
+  --color-brand: #3563e0;
+  --color-brand-violet: #4f56dc;
+  --color-ink: #1f2136;
+  --color-sub: #62667c;
+  --color-field: #f4f5fb;
+  --color-line: #e6e9f4;
+  --color-sky: #bcd9fb;
+  --font-sans: "Pretendard Variable", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  color-scheme: light;
 }
 
 body {
-  min-height: 100%;
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #e7eefb;
+  color: var(--color-ink);
+  word-break: keep-all;
+}
+
+/* 여러 화면에서 같이 쓰는 모양 */
+@utility screen-frame {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: 20px 24px 32px;
+  background: linear-gradient(#eef4ff, #fff 240px);
+}
+
+@utility primary-button {
+  display: block;
+  width: 100%;
+  padding: 16px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3470ea, var(--color-brand-violet));
+  box-shadow: 0 6px 16px #3563e040;
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+@utility text-input {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--color-field);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+@utility gradient-text {
+  background: linear-gradient(90deg, var(--color-brand), #a05fb5);
+  background-clip: text;
+  color: transparent;
 }

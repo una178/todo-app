@@ -1,46 +1,34 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Character, { type CharacterStatus } from "@/app/components/Character";
-import LogoutButton from "@/app/components/LogoutButton";
-import TaskForm, { type TaskFormValues } from "@/app/components/TaskForm";
+import BottomNav from "@/app/components/BottomNav";
+import Character from "@/app/components/Character";
+import LoadingScreen from "@/app/components/LoadingScreen";
 import TaskList from "@/app/components/TaskList";
-import {
-  createTask,
-  deleteTask,
-  getTasks,
-  updateTask,
-  type Task,
-} from "@/lib/tasks";
+import { splitDueAt, toDateText } from "@/lib/dates";
+import { getTaskErrorMessage, getTasks, updateTask, type Task } from "@/lib/tasks";
 
-type TodoDashboardProps = {
-  userId: string;
-};
+type TodoDashboardProps = { userId: string; nickname: string };
 
-function getTaskErrorMessage(error: unknown, fallback: string) {
-  const message =
-    error instanceof Error
-      ? error.message
-      : typeof error === "object" &&
-          error !== null &&
-          "message" in error &&
-          typeof error.message === "string"
-        ? error.message
-        : "";
-
-  if (message.toLowerCase().includes("fetch")) {
-    return "Supabase에 연결하지 못했어요. web/.env.local의 URL과 네트워크를 확인해 주세요.";
-  }
-  return message || fallback;
+// 중요한 일 먼저, 중요도가 같으면 마감이 빠른 일 먼저
+function byImportance(a: Task, b: Task) {
+  return (
+    (b.importance ?? 2) - (a.importance ?? 2) ||
+    (a.due_at ? Date.parse(a.due_at) : Infinity) -
+      (b.due_at ? Date.parse(b.due_at) : Infinity) ||
+    a.id - b.id
+  );
 }
 
-export default function TodoDashboard({ userId }: TodoDashboardProps) {
+function getMessage(done: number, total: number) {
+  if (total > 0 && done === total) return "오늘 할 일을 다 했어요. 최고예요!";
+  if (done > 0) return `벌써 ${done}개나 했어요!`;
+  return "한 걸음이 가장 커요";
+}
+
+export default function TodoDashboard({ userId, nickname }: TodoDashboardProps) {
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [editingTask, setEditingTask] = useState<Task | null>(null);
-  const [characterStatus, setCharacterStatus] =
-    useState<CharacterStatus>("default");
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
   const [hasLoadError, setHasLoadError] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -49,17 +37,12 @@ export default function TodoDashboard({ userId }: TodoDashboardProps) {
 
     getTasks(userId)
       .then((loadedTasks) => {
-        if (isMounted) {
-          setTasks(loadedTasks);
-          setHasLoadError(false);
-        }
+        if (isMounted) setTasks(loadedTasks);
       })
       .catch((error: unknown) => {
         if (!isMounted) return;
         setHasLoadError(true);
-        setErrorMessage(
-          getTaskErrorMessage(error, "할 일을 불러오지 못했어요."),
-        );
+        setErrorMessage(getTaskErrorMessage(error, "할 일을 불러오지 못했어요."));
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -70,165 +53,85 @@ export default function TodoDashboard({ userId }: TodoDashboardProps) {
     };
   }, [userId]);
 
-  async function handleSaveTask(
-    taskId: number | null,
-    values: TaskFormValues,
-  ): Promise<boolean> {
+  async function handleToggle(task: Task) {
     try {
-      setIsSaving(true);
       setErrorMessage(null);
-
-      if (taskId !== null) {
-        const updatedTask = await updateTask(taskId, userId, values);
-        setTasks((currentTasks) =>
-          currentTasks.map((task) =>
-            task.id === taskId ? updatedTask : task,
-          ),
-        );
-        setEditingTask(null);
-      } else {
-        const newTask = await createTask(values, userId);
-        setTasks((currentTasks) => [newTask, ...currentTasks]);
-        setCharacterStatus("happy");
-      }
-
-      return true;
-    } catch (error) {
-      setErrorMessage(
-        getTaskErrorMessage(error, "할 일을 저장하지 못했어요."),
+      const updatedTask = await updateTask(task.id, userId, { is_done: !task.is_done });
+      setTasks((current) =>
+        current.map((item) => (item.id === task.id ? updatedTask : item)),
       );
-      return false;
-    } finally {
-      setIsSaving(false);
+    } catch (error) {
+      setErrorMessage(getTaskErrorMessage(error, "완료 상태를 바꾸지 못했어요."));
     }
   }
 
-  async function handleToggleTask(task: Task) {
-    try {
-      setErrorMessage(null);
-      const updatedTask = await updateTask(task.id, userId, {
-        is_done: !task.is_done,
-      });
-      setTasks((currentTasks) =>
-        currentTasks.map((item) =>
-          item.id === task.id ? updatedTask : item,
-        ),
-      );
-    } catch (error) {
-      setErrorMessage(
-        getTaskErrorMessage(error, "완료 상태를 바꾸지 못했어요."),
-      );
-    }
-  }
+  if (isLoading) return <LoadingScreen />;
 
-  async function handleDeleteTask(task: Task) {
-    if (!window.confirm(`"${task.title}" 할 일을 삭제할까요?`)) return;
-
-    try {
-      setErrorMessage(null);
-      await deleteTask(task.id, userId);
-      setTasks((currentTasks) =>
-        currentTasks.filter((item) => item.id !== task.id),
-      );
-      if (editingTask?.id === task.id) setEditingTask(null);
-    } catch (error) {
-      setErrorMessage(
-        getTaskErrorMessage(error, "할 일을 삭제하지 못했어요."),
-      );
-    }
-  }
-
-  const completedCount = tasks.filter((task) => task.is_done).length;
+  const now = new Date();
+  const today = toDateText(now);
+  const sorted = [...tasks].sort(byImportance);
+  const dateOf = (task: Task) => splitDueAt(task.due_at).date;
+  // 마감이 없는 할 일은 오늘 목록에 함께 보여줘요.
+  const todayTasks = sorted.filter((task) => !dateOf(task) || dateOf(task) === today);
+  const lateTasks = sorted.filter((task) => dateOf(task) && dateOf(task) < today && !task.is_done);
+  const laterTasks = sorted.filter((task) => dateOf(task) > today);
+  const doneCount = todayTasks.filter((task) => task.is_done).length;
 
   return (
-    <main className="mx-auto min-h-screen w-full max-w-2xl px-5 pb-10 pt-8 sm:px-8 sm:pt-12">
-      <header className="mb-7 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-bold tracking-wide text-violet-500">
-            LITTLE STEPS, BIG DAYS
-          </p>
-          <h1 className="mt-1 text-2xl font-black tracking-tight text-slate-800">
-            오늘의 할 일
-          </h1>
-        </div>
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="rounded-full bg-white px-3 py-2 text-sm font-semibold text-slate-600 shadow-sm ring-1 ring-slate-100 sm:px-4">
-            <span className="mr-1.5" aria-hidden="true">
-              ✨
-            </span>
-            {completedCount}개 완료
-          </div>
-          <LogoutButton />
-        </div>
-      </header>
-
-      <section
-        aria-label="함께하는 캐릭터"
-        className="mb-8 rounded-[2rem] bg-gradient-to-br from-violet-100 via-fuchsia-50 to-amber-50 p-5 shadow-sm sm:p-7"
-      >
-        <Character status={characterStatus} affection={0} level={1} />
-      </section>
-
-      <section aria-labelledby="task-list-heading">
-        <div className="mb-4 flex items-end justify-between">
-          <div>
-            <p className="text-sm font-medium text-slate-400">하나씩 해내 봐요</p>
-            <h2
-              id="task-list-heading"
-              className="mt-0.5 text-xl font-extrabold text-slate-800"
-            >
-              할 일 목록
-            </h2>
-          </div>
-          <span className="text-sm font-semibold text-slate-400">
-            {tasks.length}개
-          </span>
-        </div>
-
-        {errorMessage && (
-          <p
-            role="alert"
-            className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
-          >
-            {errorMessage}
-          </p>
-        )}
-
-        <TaskList
-          tasks={tasks}
-          isLoading={isLoading}
-          hasLoadError={hasLoadError}
-          onToggle={handleToggleTask}
-          onEdit={setEditingTask}
-          onDelete={handleDeleteTask}
-        />
-      </section>
-
-      <section
-        aria-labelledby="task-form-heading"
-        className="mt-8 rounded-[1.75rem] bg-white p-5 shadow-sm ring-1 ring-slate-100 sm:p-6"
-      >
-        <div className="mb-5">
-          <p className="text-sm font-medium text-violet-500">새로운 한 걸음</p>
-          <h2
-            id="task-form-heading"
-            className="mt-0.5 text-lg font-extrabold text-slate-800"
-          >
-            {editingTask ? "할 일 수정하기" : "할 일 추가하기"}
-          </h2>
-        </div>
-        <TaskForm
-          key={editingTask?.id ?? "new-task"}
-          taskToEdit={editingTask}
-          onSave={handleSaveTask}
-          onCancel={() => setEditingTask(null)}
-          isSaving={isSaving}
-        />
-      </section>
-
-      <p className="mt-7 text-center text-xs font-medium text-slate-400">
-        작은 일도 해내면 충분히 멋져요 🌱
+    <main className="screen-frame pb-32">
+      <p className="text-sm text-sub">
+        {now.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" })}
       </p>
+      <h1 className="mt-1.5 mb-4 text-[27px] leading-snug font-extrabold">
+        {nickname}님, 오늘도
+        <br />
+        <span className="gradient-text">한 걸음씩 해봐요</span>
+      </h1>
+
+      {/* 레벨은 characters 표를 연결하면 실제 값으로 바꿔요. (7주차) */}
+      <Character level={1} message={getMessage(doneCount, todayTasks.length)} />
+
+      {errorMessage && (
+        <p role="alert" className="mt-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          {errorMessage}
+        </p>
+      )}
+
+      {lateTasks.length > 0 && (
+        <section>
+          <h2 className="mt-7 mb-1 text-lg font-bold">밀린 할 일</h2>
+          <TaskList tasks={lateTasks} showDate onToggle={handleToggle} />
+        </section>
+      )}
+
+      {!hasLoadError && (
+        <section>
+          <h2 className="mt-7 mb-1 flex items-baseline justify-between text-lg font-bold">
+            오늘 할 일
+            <span className="text-sm font-normal text-sub">
+              <b className="text-brand">{doneCount}</b> / {todayTasks.length} 완료
+            </span>
+          </h2>
+          {todayTasks.length > 0 ? (
+            <TaskList tasks={todayTasks} onToggle={handleToggle} />
+          ) : (
+            <p className="py-8 text-center text-sub">
+              아직 오늘 할 일이 없어요.
+              <br />
+              아래 + 버튼으로 하나 담아 볼까요?
+            </p>
+          )}
+        </section>
+      )}
+
+      {laterTasks.length > 0 && (
+        <section>
+          <h2 className="mt-7 mb-1 text-lg font-bold">다가오는 할 일</h2>
+          <TaskList tasks={laterTasks} showDate onToggle={handleToggle} />
+        </section>
+      )}
+
+      <BottomNav current="today" />
     </main>
   );
 }

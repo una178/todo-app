@@ -1,156 +1,101 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import type { Task } from "@/lib/tasks";
-
-export type TaskFormValues = {
-  title: string;
-  due_at: string | null;
-  importance: number;
-};
+import { NO_TIME, splitDueAt, toDateText } from "@/lib/dates";
+import type { Task, TaskInput } from "@/lib/tasks";
 
 type TaskFormProps = {
   taskToEdit: Task | null;
-  onSave: (taskId: number | null, values: TaskFormValues) => Promise<boolean>;
-  onCancel: () => void;
+  onSave: (values: TaskInput) => Promise<void>;
   isSaving: boolean;
 };
 
-function getLocalDateAndTime(dueAt: string | null) {
-  if (!dueAt) return { date: "", time: "" };
+const importanceOptions = [
+  { value: 3, label: "높음" },
+  { value: 2, label: "보통" },
+  { value: 1, label: "낮음" },
+];
 
-  const parsedDate = new Date(dueAt);
-  if (Number.isNaN(parsedDate.getTime())) return { date: "", time: "" };
-
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return {
-    date: `${parsedDate.getFullYear()}-${pad(parsedDate.getMonth() + 1)}-${pad(parsedDate.getDate())}`,
-    time: `${pad(parsedDate.getHours())}:${pad(parsedDate.getMinutes())}`,
-  };
-}
-
-export default function TaskForm({
-  taskToEdit,
-  onSave,
-  onCancel,
-  isSaving,
-}: TaskFormProps) {
-  const [title, setTitle] = useState(() => taskToEdit?.title ?? "");
-  const [dueDate, setDueDate] = useState(
-    () => getLocalDateAndTime(taskToEdit?.due_at ?? null).date,
+export default function TaskForm({ taskToEdit, onSave, isSaving }: TaskFormProps) {
+  const [title, setTitle] = useState(taskToEdit?.title ?? "");
+  const [due, setDue] = useState(() =>
+    taskToEdit
+      ? splitDueAt(taskToEdit.due_at)
+      : { date: toDateText(new Date()), time: "" },
   );
-  const [dueTime, setDueTime] = useState(
-    () => getLocalDateAndTime(taskToEdit?.due_at ?? null).time,
-  );
-  const [importance, setImportance] = useState(
-    () => String(taskToEdit?.importance ?? 2),
-  );
+  const [importance, setImportance] = useState(taskToEdit?.importance ?? 2);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmedTitle = title.trim();
-    if (!trimmedTitle || isSaving) return;
+    if (!title.trim() || isSaving) return;
 
-    // 선택한 현지 날짜와 24시간제 시간을 Supabase timestamptz로 저장해요.
-    const dueAtIso =
-      dueDate && dueTime
-        ? new Date(`${dueDate}T${dueTime}`).toISOString()
-        : null;
-    const wasSaved = await onSave(taskToEdit?.id ?? null, {
-      title: trimmedTitle,
-      due_at: dueAtIso,
-      importance: Number(importance),
+    void onSave({
+      title: title.trim(),
+      // 선택한 현지 날짜와 시간을 Supabase timestamptz로 저장해요.
+      due_at: due.date
+        ? new Date(`${due.date}T${due.time || NO_TIME}`).toISOString()
+        : null,
+      importance,
     });
-    if (wasSaved && !taskToEdit) {
-      setTitle("");
-      setDueDate("");
-      setDueTime("");
-      setImportance("2");
-    }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <label className="block">
-        <span className="mb-1.5 block text-sm font-bold text-slate-600">
-          {taskToEdit ? "할 일 제목 수정" : "할 일 제목"}
-        </span>
+    <form onSubmit={handleSubmit} className="grid gap-6">
+      <label className="grid gap-1 text-sm font-bold">
+        할 일
         <input
           required
+          autoFocus
           maxLength={200}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          placeholder="예: 산책하며 커피 사기"
-          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-100"
+          placeholder="무엇을 해볼까요?"
+          className="w-full border-b-2 border-line py-2 text-[22px] font-bold outline-none focus:border-brand"
         />
       </label>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-bold text-slate-600">
-            마감 날짜
-          </span>
+      <fieldset>
+        <legend className="mb-2 text-sm font-bold">중요도</legend>
+        <div className="flex gap-2">
+          {importanceOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={importance === option.value}
+              onClick={() => setImportance(option.value)}
+              className="rounded-full bg-field px-5 py-2.5 text-sm aria-pressed:bg-brand aria-pressed:font-bold aria-pressed:text-white"
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="divide-y divide-line rounded-2xl border border-line bg-white font-semibold">
+        <label className="flex items-center justify-between px-4 py-3">
+          날짜
           <input
             type="date"
-            value={dueDate}
-            required={Boolean(dueTime)}
-            onChange={(event) => setDueDate(event.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-medium text-slate-700 outline-none transition focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-100"
+            value={due.date}
+            required={Boolean(due.time)}
+            onChange={(event) => setDue({ ...due, date: event.target.value })}
+            className="font-normal"
           />
         </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-bold text-slate-600">
-            마감 시간 <span className="font-medium text-slate-400">(24시간)</span>
-          </span>
+        <label className="flex items-center justify-between px-4 py-3">
+          시간
           <input
             type="time"
-            lang="en-GB"
-            step="60"
-            value={dueTime}
-            required={Boolean(dueDate)}
-            onChange={(event) => setDueTime(event.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-medium text-slate-700 outline-none transition focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-100"
+            value={due.time}
+            onChange={(event) => setDue({ ...due, time: event.target.value })}
+            className="font-normal"
           />
-        </label>
-
-        <label className="block">
-          <span className="mb-1.5 block text-sm font-bold text-slate-600">
-            중요도
-          </span>
-          <select
-            value={importance}
-            onChange={(event) => setImportance(event.target.value)}
-            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 outline-none transition focus:border-violet-400 focus:bg-white focus:ring-4 focus:ring-violet-100"
-          >
-            <option value="1">낮음</option>
-            <option value="2">보통</option>
-            <option value="3">높음</option>
-          </select>
         </label>
       </div>
 
-      <button
-        type="submit"
-        disabled={!title.trim() || isSaving}
-        className="w-full rounded-xl bg-violet-500 px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-violet-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:bg-violet-300"
-      >
-        {isSaving
-          ? "저장하고 있어요..."
-          : taskToEdit
-            ? "수정 완료"
-            : "+ 할 일 추가"}
+      <button type="submit" disabled={!title.trim() || isSaving} className="primary-button">
+        {isSaving ? "저장하고 있어요..." : "저장하기"}
       </button>
-      {taskToEdit && (
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={isSaving}
-          className="w-full rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
-        >
-          수정 취소
-        </button>
-      )}
     </form>
   );
 }
