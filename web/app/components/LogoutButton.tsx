@@ -25,12 +25,12 @@ export default function LogoutButton() {
   }
 
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-col items-center gap-1">
       <button
         type="button"
         onClick={handleSignOut}
         disabled={isSigningOut}
-        className="rounded-full bg-white px-4 py-2 text-sm font-bold text-slate-600 shadow-sm ring-1 ring-slate-100 transition hover:text-violet-600 disabled:opacity-60"
+        className="rounded-full bg-field px-6 py-3 text-sm font-bold text-sub disabled:opacity-60"
       >
         {isSigningOut ? "로그아웃 중..." : "로그아웃"}
       </button>

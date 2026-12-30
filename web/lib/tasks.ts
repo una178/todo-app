@@ -32,6 +32,19 @@ export async function getTasks(userId: string): Promise<Task[]> {
   return data ?? [];
 }
 
+export async function getTask(id: number, userId: string): Promise<Task> {
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select(taskColumns)
+    .eq("id", id)
+    .eq("user_id", userId)
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+
 export async function createTask(
   task: TaskInput,
   userId: string,
@@ -77,4 +90,19 @@ export async function deleteTask(id: number, userId: string): Promise<void> {
 
   if (error) throw error;
   if (!data) throw new Error("삭제할 할 일을 찾지 못했어요.");
+}
+
+export function getTaskErrorMessage(error: unknown, fallback: string) {
+  const message =
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+      ? error.message
+      : "";
+
+  if (message.toLowerCase().includes("fetch")) {
+    return "Supabase에 연결하지 못했어요. web/.env.local의 URL과 네트워크를 확인해 주세요.";
+  }
+  return message || fallback;
 }

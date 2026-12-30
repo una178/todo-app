@@ -16,6 +16,14 @@ export async function GET(request: NextRequest) {
   const typeValue = request.nextUrl.searchParams.get("type");
   const type = typeValue ? otpTypes[typeValue] : undefined;
 
+  // Supabase 기본 확인 메일의 링크는 code를 붙여서 돌아와요.
+  const code = request.nextUrl.searchParams.get("code");
+  if (code) {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) return NextResponse.redirect(new URL("/", request.url));
+  }
+
   if (tokenHash && type) {
     const supabase = await createClient();
     const { error } = await supabase.auth.verifyOtp({
