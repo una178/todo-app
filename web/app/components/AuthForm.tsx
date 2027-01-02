@@ -136,6 +136,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
           />
         </label>
 
+        {!isSignup && (
+          <Link href="/forgot-password" className="justify-self-end text-sm font-bold text-brand">
+            비밀번호를 잊었나요?
+          </Link>
+        )}
+
         {message && (
           <p role="status" className="rounded-2xl bg-blue-50 p-3 text-sm">
             {message}
